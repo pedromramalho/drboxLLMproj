@@ -25,7 +25,7 @@ def main():
         model_id = "google/gemma-4-E4B-it"
         tokenizer = AutoTokenizer.from_pretrained(model_id)
         model = Gemma4ForConditionalGeneration.from_pretrained(
-            model_id, dtype=torch.bfloat16, device_map={"": "cuda:0"}
+            model_id, dtype=torch.bfloat16, device_map={"": "cuda:0"}, use_kernels=False
         ).eval()
         messages = [{"role": "user", "content": args.pergunta.strip()}]
         inputs = tokenizer.apply_chat_template(
