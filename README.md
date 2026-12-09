@@ -58,24 +58,30 @@ O cenário com excerto simula a entrada já preparada pelo RAG. Para medir o efe
 
 A API carrega o Gemma da cache e executa um pedido de aquecimento antes de aceitar ligações. Usa a conta Windows que executou o benchmark, instala as dependências no mesmo ambiente e inicia um único worker. O modelo fica residente na GPU.
 
+Para acesso HTTP a partir de outro servidor, usa o IP privado ou VPN do DELL. Em HTTP simples, a chave e os dados circulam em claro. Para tráfego clínico entre máquinas, usa um túnel cifrado, por exemplo uma VPN. Mantém a porta 8000 fora da Internet pública.
+
+No DELL, configura DRBOX_API_KEY com a chave partilhada pelo backend. Na primeira configuração podes gerar a chave com Python e guardá-la no gestor de segredos. Na pasta do projeto:
+
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements.txt
-$env:DRBOX_API_KEY = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))"
-.\.venv\Scripts\python.exe -m uvicorn api:app --host 127.0.0.1 --port 8000 --workers 1
+if (-not $env:DRBOX_API_KEY) { $env:DRBOX_API_KEY = & .\.venv\Scripts\python.exe -c "import secrets; print(secrets.token_urlsafe(32))" }
+$ipDell = Read-Host 'IP privado ou VPN do DELL'
+.\.venv\Scripts\python.exe -m uvicorn api:app --host $ipDell --port 8000 --workers 1
 ```
 
-O comando gera uma chave para a sessão. Para utilização continuada, guarda-a no gestor de segredos do serviço e configura o mesmo valor no backend ASP.NET. Mantém a chave apenas nos servidores. Em produção com IIS como proxy inverso no DELL, publica o endereço HTTPS do IIS e encaminha os pedidos para http://127.0.0.1:8000.
-
-Para receber HTTPS diretamente no DELL, usa um certificado PEM válido para o nome DNS utilizado pelo cliente e a respetiva chave privada. Substitui os caminhos e restringe a entrada TCP 8443 na firewall aos IP dos servidores autorizados. Executa a alternativa seguinte na sessão que contém DRBOX_API_KEY.
+Se a firewall bloquear a ligação, cria uma regra limitada ao servidor ASP.NET num PowerShell de administrador no DELL.
 
 ```powershell
-.\.venv\Scripts\python.exe -m uvicorn api:app --host 0.0.0.0 --port 8443 --workers 1 --ssl-certfile C:\certs\fullchain.pem --ssl-keyfile C:\certs\privkey.pem
+$ipDell = Read-Host 'IP privado ou VPN do DELL'
+$ipCliente = Read-Host 'IP de origem do servidor ASP.NET'
+New-NetFirewallRule -DisplayName 'DrBox FastAPI HTTP' -Direction Inbound -Action Allow -Protocol TCP -LocalAddress $ipDell -LocalPort 8000 -RemoteAddress $ipCliente
 ```
 
-A partir do servidor cliente, com a mesma chave configurada na sua variável DRBOX_API_KEY e um certificado de confiança, substitui o endereço pelo DNS do DELL.
+No servidor ASP.NET, configura a mesma chave e testa o endereço do DELL.
 
 ```powershell
-$base = 'https://NOME-DNS-DO-DELL:8443'
+$ipDell = Read-Host 'IP privado ou VPN do DELL'
+$base = "http://${ipDell}:8000"
 Invoke-RestMethod "$base/health"
 $body = @{ pergunta = 'Explica o que é um folheto informativo.'; max_tokens = 150 } | ConvertTo-Json
 Invoke-RestMethod "$base/v1/generate" -Method Post -Headers @{'X-API-Key'=$env:DRBOX_API_KEY} -ContentType 'application/json; charset=utf-8' -Body ([Text.Encoding]::UTF8.GetBytes($body))
