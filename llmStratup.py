@@ -21,18 +21,25 @@ def load_cuda_model(*, local_files_only=False):
     return tokenizer, model
 
 
-def generate_text(tokenizer, model, question, max_tokens, *, streamer=None):
+class PromptTooLong(ValueError):
+    pass
+
+
+def generate_text(tokenizer, model, question, max_tokens, *, streamer=None, max_input_tokens=None):
     import torch
 
     messages = [{"role": "user", "content": question}]
     inputs = tokenizer.apply_chat_template(
         messages, add_generation_prompt=True, tokenize=True,
         return_dict=True, return_tensors="pt"
-    ).to(model.device)
+    )
+    prompt_length = inputs["input_ids"].shape[-1]
+    if max_input_tokens is not None and prompt_length > max_input_tokens:
+        raise PromptTooLong(f"O pedido excede o limite de {max_input_tokens} tokens de entrada.")
+    inputs = inputs.to(model.device)
     with torch.inference_mode():
         output = model.generate(**inputs, max_new_tokens=max_tokens, do_sample=False,
                                 streamer=streamer)
-    prompt_length = inputs["input_ids"].shape[-1]
     answer = output[0, prompt_length:]
     return tokenizer.decode(answer, skip_special_tokens=True), prompt_length, answer.numel()
 
