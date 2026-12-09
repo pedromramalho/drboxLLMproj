@@ -2,19 +2,18 @@
 
 ## Servidor DELL com Windows
 
-Em PowerShell, instala o llama.cpp.
+O servidor usa o Gemma 4 E4B IT em BF16 com PyTorch e CUDA. Com o Python 3.14 x64, executa estes comandos na pasta do projeto (se a pasta `.venv` já existe, usa-a diretamente).
 
 ```powershell
-winget install llama.cpp
+if (!(Test-Path .\.venv\Scripts\python.exe)) { python -m venv .venv }
+.\.venv\Scripts\python.exe -m pip install --upgrade pip
+.\.venv\Scripts\python.exe -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cu128
+.\.venv\Scripts\python.exe -m pip install -U -r requirements.txt
+.\.venv\Scripts\python.exe -c "import torch; print(torch.__version__, torch.version.cuda); print(torch.ones(1, device='cuda'), torch.cuda.get_device_name(0))"
+.\.venv\Scripts\python.exe llmStratup.py "Explica em português europeu o que é um folheto informativo." --max-tokens 150
 ```
 
-Volta a abrir o PowerShell na pasta do projeto. Se o servidor não tiver WinGet, extrai uma [distribuição oficial do llama.cpp para Windows](https://github.com/ggml-org/llama.cpp/releases) adequada à GPU e adiciona a pasta dos executáveis ao PATH.
-
-```powershell
-python llmStratup.py "Explica em português europeu o que é um folheto informativo." --max-tokens 150
-```
-
-O script usa o llama.cpp para descarregar o [Gemma 4 em GGUF Q4_K_M](https://huggingface.co/ggml-org/gemma-4-26B-A4B-it-GGUF) e processar uma pergunta com um contexto de 4096 tokens. Em Windows, basta o Python com a biblioteca padrão e o executável do llama.cpp.
+Na primeira execução, o Hugging Face descarrega os pesos do [Gemma 4 E4B IT](https://huggingface.co/google/gemma-4-E4B-it). Nas execuções seguintes, o modelo é carregado a partir da cache local.
 
 ## Mac com Apple Silicon
 

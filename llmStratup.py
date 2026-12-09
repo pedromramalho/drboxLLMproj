@@ -2,8 +2,6 @@
 
 import argparse
 import platform
-import shutil
-import subprocess
 
 MODEL_ID = "mlx-community/gemma-4-26b-a4b-it-4bit"
 
@@ -17,19 +15,28 @@ def main():
     if not args.pergunta.strip() or args.max_tokens < 1:
         parser.error("Indica uma pergunta e um limite de tokens positivo.")
     if platform.system() == "Windows":
-        llama = shutil.which("llama")
-        cli = shutil.which("llama-cli")
-        if llama:
-            command = [llama, "cli"]
-        elif cli:
-            command = [cli]
-        else:
-            parser.exit(1, "Instala o llama.cpp com 'winget install llama.cpp' "
-                           "e volta a abrir o PowerShell.\n")
-        command.extend(["-hf", "ggml-org/gemma-4-26B-A4B-it-GGUF:Q4_K_M",
-                        "-c", "4096", "-n", str(args.max_tokens), "--single-turn",
-                        "--temp", "0", "-p", args.pergunta.strip()])
-        raise SystemExit(subprocess.run(command).returncode)
+        import torch
+        if not torch.cuda.is_available():
+            parser.exit(1, "CUDA indisponível. Verifica a instalação do PyTorch "
+                           "com CUDA e o controlador NVIDIA.\n")
+
+        from transformers import AutoTokenizer, Gemma4ForConditionalGeneration
+
+        model_id = "google/gemma-4-E4B-it"
+        tokenizer = AutoTokenizer.from_pretrained(model_id)
+        model = Gemma4ForConditionalGeneration.from_pretrained(
+            model_id, dtype=torch.bfloat16, device_map={"": "cuda:0"}
+        ).eval()
+        messages = [{"role": "user", "content": args.pergunta.strip()}]
+        inputs = tokenizer.apply_chat_template(
+            messages, add_generation_prompt=True, tokenize=True,
+            return_dict=True, return_tensors="pt"
+        ).to(model.device)
+        with torch.inference_mode():
+            output = model.generate(**inputs, max_new_tokens=args.max_tokens, do_sample=False)
+        answer = output[0, inputs["input_ids"].shape[-1]:]
+        print(tokenizer.decode(answer, skip_special_tokens=True))
+        return
 
     if platform.system() != "Darwin" or platform.machine() != "arm64":
         parser.exit(1, "Esta configuração requer Windows ou macOS com Python nativo para Apple Silicon.\n")
