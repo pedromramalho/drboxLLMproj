@@ -40,3 +40,16 @@ Na primeira execução, o Hugging Face Hub descarrega os pesos para a cache loca
 ```bash
 HF_HUB_OFFLINE=1 python llmStratup.py "Responde apenas com a palavra pronto."
 ```
+
+## Medir o desempenho no DELL
+
+Completa a cache executando primeiro a pergunta de exemplo no Windows. Corre o benchmark na mesma máquina e com os restantes serviços na sua carga habitual. Cada comando abre um processo novo, usa apenas os pesos em cache, mede o carregamento do tokenizer e do modelo e guarda o primeiro pedido em separado. Em seguida executa 20 pedidos sequenciais com o modelo residente.
+
+```powershell
+.\.venv\Scripts\python.exe benchmark.py --runs 20 --max-tokens 150
+.\.venv\Scripts\python.exe benchmark.py --prompt-file exemplos\pedido_rag.txt --runs 20 --max-tokens 150
+```
+
+Cada execução cria um ficheiro benchmark-*.json. O relatório guarda versões, contagens de tokens e medições individuais, sem o texto do pedido ou da resposta. O TTFT começa antes da tokenização e termina quando o streamer recebe o primeiro token gerado. A latência termina depois da descodificação da resposta e sincronização CUDA. A taxa de descodificação mede os tokens posteriores ao primeiro. A VRAM atribuída e reservada refere-se ao alocador do PyTorch neste processo. O P95 usa a observação de ordem superior correspondente a 95% da amostra; com 20 pedidos constitui uma primeira estimativa.
+
+O cenário com excerto simula a entrada já preparada pelo RAG. Para medir o efeito do comprimento do contexto, repete com um ficheiro UTF-8 representativo e compara input_tokens. O teste mede a inferência local com um pedido de cada vez. A latência da API, a pesquisa no Qdrant e os tempos de fila exigem medições no serviço integrado.

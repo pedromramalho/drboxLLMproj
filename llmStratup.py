@@ -6,6 +6,37 @@ import platform
 MODEL_ID = "mlx-community/gemma-4-26b-a4b-it-4bit"
 
 
+CUDA_MODEL_ID = "google/gemma-4-E4B-it"
+
+
+def load_cuda_model(*, local_files_only=False):
+    import torch
+    from transformers import AutoTokenizer, Gemma4ForConditionalGeneration
+
+    tokenizer = AutoTokenizer.from_pretrained(CUDA_MODEL_ID, local_files_only=local_files_only)
+    model = Gemma4ForConditionalGeneration.from_pretrained(
+        CUDA_MODEL_ID, dtype=torch.bfloat16, device_map={"": "cuda:0"},
+        use_kernels=False, local_files_only=local_files_only,
+    ).eval()
+    return tokenizer, model
+
+
+def generate_text(tokenizer, model, question, max_tokens, *, streamer=None):
+    import torch
+
+    messages = [{"role": "user", "content": question}]
+    inputs = tokenizer.apply_chat_template(
+        messages, add_generation_prompt=True, tokenize=True,
+        return_dict=True, return_tensors="pt"
+    ).to(model.device)
+    with torch.inference_mode():
+        output = model.generate(**inputs, max_new_tokens=max_tokens, do_sample=False,
+                                streamer=streamer)
+    prompt_length = inputs["input_ids"].shape[-1]
+    answer = output[0, prompt_length:]
+    return tokenizer.decode(answer, skip_special_tokens=True), prompt_length, answer.numel()
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("pergunta", help="Texto a enviar ao modelo")
@@ -20,22 +51,9 @@ def main():
             parser.exit(1, "CUDA indisponível. Verifica a instalação do PyTorch "
                            "com CUDA e o controlador NVIDIA.\n")
 
-        from transformers import AutoTokenizer, Gemma4ForConditionalGeneration
-
-        model_id = "google/gemma-4-E4B-it"
-        tokenizer = AutoTokenizer.from_pretrained(model_id)
-        model = Gemma4ForConditionalGeneration.from_pretrained(
-            model_id, dtype=torch.bfloat16, device_map={"": "cuda:0"}, use_kernels=False
-        ).eval()
-        messages = [{"role": "user", "content": args.pergunta.strip()}]
-        inputs = tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, tokenize=True,
-            return_dict=True, return_tensors="pt"
-        ).to(model.device)
-        with torch.inference_mode():
-            output = model.generate(**inputs, max_new_tokens=args.max_tokens, do_sample=False)
-        answer = output[0, inputs["input_ids"].shape[-1]:]
-        print(tokenizer.decode(answer, skip_special_tokens=True))
+        tokenizer, model = load_cuda_model()
+        answer, _, _ = generate_text(tokenizer, model, args.pergunta.strip(), args.max_tokens)
+        print(answer)
         return
 
     if platform.system() != "Darwin" or platform.machine() != "arm64":
