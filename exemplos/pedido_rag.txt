@@ -1,0 +1,7 @@
+Compara a prescrição simulada com o excerto de referência fictício. Extrai a frequência de cada texto, indica se existe uma divergência e cita as expressões relevantes. Responde em JSON com os campos frequencia_prescrita, frequencia_referencia, divergencia e evidencia.
+
+Prescrição simulada
+Produto de teste A. Uma unidade de manhã e uma unidade à noite.
+
+Excerto de referência fictício
+O produto de teste A apresenta-se em unidades individuais. Para o cenário simulado deste exercício, o esquema descrito consiste em utilizar uma unidade uma vez por dia, de manhã. As unidades ficam na embalagem individual até ao momento de utilização.
